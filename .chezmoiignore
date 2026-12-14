@@ -5,6 +5,7 @@ setup.ps1
 
 {{- if ne .chezmoi.os "windows" }}
 .chezmoiscripts/windows/*
+.config/starship.toml
 .wslconfig
 AppData
 Documents

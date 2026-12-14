@@ -50,7 +50,7 @@ Packages are split across three layers:
 
 - Windows apps, utilities, and fonts live in [the package manifest](.chezmoidata/packages.yml) under `packages.windows`. Scoop installs `git`, `gsudo`, `ddu`, `bulk-crap-uninstaller`, `JetBrainsMono-NF`, `Maple-Mono`, `Maple-Mono-NF`, and `starship`. Winget installs `abbodi1406.vcredist`, `Valve.Steam`, `LifetimeLabs.PrivacyNotes`, `ZedIndustries.Zed`, Discord, WhatsApp, and Raycast. Winget also installs `Microsoft.PowerShell` if `pwsh` is not installed.
 - Linux and macOS base packages live in [the package manifest](.chezmoidata/packages.yml) under `packages.linux` and `packages.darwin`. Linux installs `curl`, `git`, `fish`, `gcc`, `unzip`, and `tar` through the native package manager. Debian and Ubuntu also install `build-essential` and `ca-certificates`. macOS installs `fish` through Homebrew.
-- Cross-platform CLI tools live in [the mise configuration template](private_dot_config/mise/config.toml.tmpl). Every operating system installs `eza`, `fd`, `fzf`, `ripgrep`, and `zoxide`. Linux and macOS also install `neovim`, `starship`, and `zellij`.
+- Cross-platform CLI tools live in [the mise configuration template](private_dot_config/mise/config.toml.tmpl). Every operating system installs `eza`, `fd`, `fzf`, `ripgrep`, and `zoxide`. Linux and macOS also install `neovim` and `zellij`.
 
 ## Daily commands
 
