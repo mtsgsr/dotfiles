@@ -1,2 +1,2 @@
 bind \t accept-autosuggestion
-bind \cg 'lazygit'
+bind \cg 'lazygit; commandline -f repaint'
