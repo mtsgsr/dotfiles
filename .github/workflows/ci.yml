@@ -1,0 +1,112 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  linux:
+    name: Linux
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Check setup.sh syntax and lint
+        run: |
+          sh -n setup.sh
+          shellcheck --severity=warning setup.sh
+
+      - name: Dry-run setup.sh
+        run: DRY_RUN=1 ./setup.sh
+
+      - name: Validate config files (TOML and Zed JSONC)
+        run: |
+          python3 - <<'PY'
+          import json, pathlib, re, tomllib
+
+          tomllib.loads(pathlib.Path("private_dot_config/starship.toml").read_text())
+
+          pattern = re.compile(r'"(?:\\.|[^"\\])*"|//[^\n]*|/\*[\s\S]*?\*/')
+          for path in [
+              "AppData/Roaming/Zed/settings.json",
+              "AppData/Roaming/Zed/keymap.json",
+              "AppData/Roaming/Zed/tasks.json",
+          ]:
+              text = pathlib.Path(path).read_text()
+              clean = pattern.sub(lambda m: m.group(0) if m.group(0).startswith('"') else "", text)
+              json.loads(re.sub(r",(\s*[}\]])", r"\1", clean))
+
+          print("Config files OK")
+          PY
+
+      - name: Dry-run chezmoi templates
+        run: |
+          sh -c "$(curl -fsLS https://get.chezmoi.io)" -- -b "$HOME/.local/bin"
+          "$HOME/.local/bin/chezmoi" --source "$PWD" --no-tty init --dry-run
+          "$HOME/.local/bin/chezmoi" --source "$PWD" --no-tty apply --dry-run
+
+  macos:
+    name: macOS
+    runs-on: macos-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Check and dry-run setup.sh
+        run: |
+          sh -n setup.sh
+          DRY_RUN=1 ./setup.sh
+
+      - name: Dry-run chezmoi templates
+        run: |
+          sh -c "$(curl -fsLS https://get.chezmoi.io)" -- -b "$HOME/.local/bin"
+          "$HOME/.local/bin/chezmoi" --source "$PWD" --no-tty init --dry-run
+          "$HOME/.local/bin/chezmoi" --source "$PWD" --no-tty apply --dry-run
+
+  windows:
+    name: Windows
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Check PowerShell syntax
+        shell: pwsh
+        run: |
+          $files = @(
+            'setup.ps1',
+            'Documents/PowerShell/Microsoft.PowerShell_profile.ps1',
+            '.chezmoitemplates/windows-helpers.ps1'
+          )
+          foreach ($file in $files) {
+            $errors = $null
+            [System.Management.Automation.Language.Parser]::ParseFile(
+              (Resolve-Path $file),
+              [ref]$null,
+              [ref]$errors
+            ) | Out-Null
+            if ($errors.Count -gt 0) {
+              $errors | ForEach-Object { Write-Error "${file}: $_" }
+              exit 1
+            }
+            Write-Host "Syntax OK: $file"
+          }
+
+      - name: Dry-run setup.ps1
+        shell: pwsh
+        run: pwsh -NoProfile -ExecutionPolicy Bypass -File .\setup.ps1 -DryRun
+
+      - name: Dry-run chezmoi templates
+        shell: pwsh
+        run: |
+          $chezmoiDir = Join-Path $env:RUNNER_TEMP 'chezmoi'
+          iex "&{$(irm 'https://get.chezmoi.io/ps1')} -b '$chezmoiDir'"
+          $chezmoi = Join-Path $chezmoiDir 'chezmoi.exe'
+          & $chezmoi --source "$PWD" --no-tty init --dry-run
+          & $chezmoi --source "$PWD" --no-tty apply --dry-run
