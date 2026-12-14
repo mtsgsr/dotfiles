@@ -1,0 +1,295 @@
+{{ if eq .chezmoi.os "windows" -}}
+# packages.windows hash: {{ .packages.windows | toJson | sha256sum }}
+
+$ErrorActionPreference = 'Stop'
+
+try {
+    [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
+} catch {}
+
+$failedItems = New-Object System.Collections.Generic.List[string]
+
+function Test-Command {
+    param([string]$Name)
+    return $null -ne (Get-Command -Name $Name -ErrorAction SilentlyContinue)
+}
+
+function Test-IsAdmin {
+    try {
+        $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
+        $principal = New-Object Security.Principal.WindowsPrincipal($identity)
+        return $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+    } catch {
+        return $false
+    }
+}
+
+function Update-SessionPath {
+    $candidates = New-Object System.Collections.Generic.List[string]
+    $seen = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::OrdinalIgnoreCase)
+
+    $scoopRoot = if ($env:SCOOP) { $env:SCOOP } else { Join-Path $env:USERPROFILE 'scoop' }
+    $wellKnown = @(
+        (Join-Path $scoopRoot 'shims'),
+        (Join-Path (Join-Path $env:LOCALAPPDATA 'Microsoft') 'WindowsApps'),
+        (Join-Path $env:ProgramFiles 'Git\cmd'),
+        (Join-Path (Join-Path $env:USERPROFILE '.local') 'bin'),
+        (Join-Path (Join-Path $env:LOCALAPPDATA 'mise') 'shims')
+    )
+    if (${env:ProgramFiles(x86)}) {
+        $wellKnown += (Join-Path ${env:ProgramFiles(x86)} 'Git\cmd')
+    }
+
+    $rawSegments = @()
+    foreach ($dir in $wellKnown) {
+        if ($dir -and (Test-Path -LiteralPath $dir)) {
+            $rawSegments += $dir
+        }
+    }
+    $userPath = [Environment]::GetEnvironmentVariable('Path', 'User')
+    $machinePath = [Environment]::GetEnvironmentVariable('Path', 'Machine')
+    if ($userPath) { $rawSegments += ($userPath -split ';') }
+    if ($machinePath) { $rawSegments += ($machinePath -split ';') }
+    if ($env:PATH) { $rawSegments += ($env:PATH -split ';') }
+
+    foreach ($segment in $rawSegments) {
+        if (-not [string]::IsNullOrWhiteSpace($segment)) {
+            $trimmed = $segment.Trim()
+            if ($seen.Add($trimmed)) {
+                $candidates.Add($trimmed)
+            }
+        }
+    }
+
+    $env:PATH = ($candidates -join ';')
+}
+
+function Ensure-ExecutionPolicy {
+    $effectivePolicy = Get-ExecutionPolicy
+    $processPolicy = Get-ExecutionPolicy -Scope Process
+    if (($effectivePolicy -eq 'Restricted' -or $effectivePolicy -eq 'AllSigned') -and
+        ($processPolicy -ne 'Bypass' -and $processPolicy -ne 'Unrestricted')) {
+        try {
+            Set-ExecutionPolicy -ExecutionPolicy RemoteSigned -Scope CurrentUser -Force -ErrorAction Stop
+        } catch {
+            Write-Warning "Could not update CurrentUser ExecutionPolicy: $($_.Exception.Message)"
+        }
+    }
+}
+
+function Ensure-Scoop {
+    Update-SessionPath
+    $scoopRoot = if ($env:SCOOP) { $env:SCOOP } else { Join-Path $env:USERPROFILE 'scoop' }
+    $scoopShim = Join-Path (Join-Path $scoopRoot 'shims') 'scoop.ps1'
+
+    if ((Test-Command 'scoop') -or (Test-Path -LiteralPath $scoopShim)) {
+        Write-Host 'scoop is already installed.' -ForegroundColor DarkGray
+        return $true
+    }
+
+    Write-Host 'Installing scoop...' -ForegroundColor Cyan
+    $tmpScoop = Join-Path ([IO.Path]::GetTempPath()) ("get-scoop-" + [Guid]::NewGuid().ToString('N') + '.ps1')
+    try {
+        $scoopScript = Invoke-RestMethod -Uri 'https://get.scoop.sh' -UseBasicParsing
+        Set-Content -LiteralPath $tmpScoop -Value $scoopScript -Encoding UTF8
+        if (Test-IsAdmin) {
+            & $tmpScoop -RunAsAdmin
+        } else {
+            & $tmpScoop
+        }
+    } catch {
+        Write-Warning "Failed to install scoop: $($_.Exception.Message)"
+        $failedItems.Add('scoop')
+        return $false
+    } finally {
+        Remove-Item -LiteralPath $tmpScoop -Force -ErrorAction SilentlyContinue
+    }
+
+    Update-SessionPath
+    return (Test-Command 'scoop')
+}
+
+function Ensure-Winget {
+    if (Test-Command 'winget') {
+        Write-Host 'winget is already installed.' -ForegroundColor DarkGray
+        return $true
+    }
+
+    Write-Host 'winget not found; attempting bootstrap via Microsoft.WinGet.Client...' -ForegroundColor Cyan
+    try {
+        if (-not (Get-PackageProvider -Name NuGet -ListAvailable -ErrorAction SilentlyContinue)) {
+            Install-PackageProvider -Name NuGet -MinimumVersion 2.8.5.201 -Force -Scope CurrentUser | Out-Null
+        }
+        if (-not (Get-Module -Name Microsoft.WinGet.Client -ListAvailable -ErrorAction SilentlyContinue)) {
+            Install-Module -Name Microsoft.WinGet.Client -Repository PSGallery -Scope CurrentUser -Force -AllowClobber | Out-Null
+        }
+        Import-Module Microsoft.WinGet.Client -ErrorAction Stop
+        Repair-WinGetPackageManager -Force -Latest | Out-Null
+        Update-SessionPath
+    } catch {
+        Write-Warning "Microsoft.WinGet.Client bootstrap failed: $($_.Exception.Message)"
+    }
+
+    if (Test-Command 'winget') {
+        return $true
+    }
+
+    Write-Host 'Attempting fallback winget installation from GitHub releases...' -ForegroundColor Cyan
+    $tmpBundle = $null
+    try {
+        $release = Invoke-RestMethod -Uri 'https://api.github.com/repos/microsoft/winget-cli/releases/latest' -UseBasicParsing
+        $asset = $release.assets | Where-Object { $_.name -like '*.msixbundle' } | Select-Object -First 1
+        if ($asset) {
+            $tmpBundle = Join-Path ([IO.Path]::GetTempPath()) $asset.name
+            Invoke-WebRequest -Uri $asset.browser_download_url -OutFile $tmpBundle -UseBasicParsing
+            Add-AppxPackage -Path $tmpBundle
+            Update-SessionPath
+        }
+    } catch {
+        Write-Warning "Fallback AppInstaller msixbundle installation failed: $($_.Exception.Message)"
+    } finally {
+        if ($tmpBundle) {
+            Remove-Item -LiteralPath $tmpBundle -Force -ErrorAction SilentlyContinue
+        }
+    }
+
+    return (Test-Command 'winget')
+}
+
+function Install-WingetPackage {
+    param(
+        [string]$Id,
+        [string]$Source
+    )
+
+    Write-Host "Installing $Id (source: $Source)..." -ForegroundColor Green
+    $prevEap = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    $exitCode = 0
+    try {
+        & winget install --exact --id $Id --source $Source --accept-source-agreements --accept-package-agreements --disable-interactivity
+        $exitCode = $LASTEXITCODE
+    } finally {
+        $ErrorActionPreference = $prevEap
+    }
+
+    # 0 = installed, -1978335189 (0x8A15002B) = no applicable update / up to date, -1978335135 (0x8A150061) = already installed
+    if ($exitCode -eq 0 -or $exitCode -eq -1978335189 -or $exitCode -eq -1978335135) {
+        return
+    }
+
+    Write-Warning "winget install failed for '$Id' (source: $Source, exit code: $exitCode)."
+    $failedItems.Add("${Source}:${Id}")
+}
+
+Ensure-ExecutionPolicy
+
+$scoopRoot = if ($env:SCOOP) { $env:SCOOP } else { Join-Path $env:USERPROFILE 'scoop' }
+$scoopReady = Ensure-Scoop
+
+if ($scoopReady) {
+    if (-not (Test-Command 'git')) {
+        Write-Host 'Installing git via scoop (required before adding scoop buckets)...' -ForegroundColor Green
+        $prevEap = $ErrorActionPreference
+        $ErrorActionPreference = 'Continue'
+        try {
+            & scoop install git
+            if ($LASTEXITCODE -ne 0) {
+                Write-Warning "scoop install git exited with code $LASTEXITCODE"
+                $failedItems.Add('scoop:git')
+            }
+        } finally {
+            $ErrorActionPreference = $prevEap
+        }
+        Update-SessionPath
+    } else {
+        Write-Host 'git is already installed.' -ForegroundColor DarkGray
+    }
+
+    Write-Host "`nEnsuring scoop buckets..." -ForegroundColor Cyan
+    $bucketsDir = Join-Path $scoopRoot 'buckets'
+    $existingBuckets = @()
+    $prevEap = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    try {
+        $existingBuckets = & scoop bucket list 2>$null | ForEach-Object { $_.Name }
+    } catch {
+        $existingBuckets = @()
+    } finally {
+        $ErrorActionPreference = $prevEap
+    }
+
+{{ range .packages.windows.scoop.buckets -}}
+    $bucketDir = Join-Path $bucketsDir {{ . | quote }}
+    if ((Test-Path -LiteralPath $bucketDir) -or ($existingBuckets -contains {{ . | quote }})) {
+        Write-Host "Scoop bucket {{ . }} already added." -ForegroundColor DarkGray
+    } else {
+        Write-Host "Adding scoop bucket {{ . }}..." -ForegroundColor Green
+        $prevEap = $ErrorActionPreference
+        $ErrorActionPreference = 'Continue'
+        try {
+            & scoop bucket add {{ . | quote }}
+            if ($LASTEXITCODE -ne 0) {
+                Write-Warning "scoop bucket add {{ . }} failed with exit code $LASTEXITCODE"
+                $failedItems.Add("scoop-bucket:{{ . }}")
+            }
+        } finally {
+            $ErrorActionPreference = $prevEap
+        }
+    }
+{{ end -}}
+
+    Write-Host "`nInstalling scoop packages..." -ForegroundColor Cyan
+    $appsDir = Join-Path $scoopRoot 'apps'
+{{ range .packages.windows.scoop.packages -}}
+    $appDir = Join-Path $appsDir {{ . | quote }}
+    if (Test-Path -LiteralPath $appDir) {
+        Write-Host "Scoop package {{ . }} already installed." -ForegroundColor DarkGray
+    } else {
+        Write-Host "Installing {{ . }} via scoop..." -ForegroundColor Green
+        $prevEap = $ErrorActionPreference
+        $ErrorActionPreference = 'Continue'
+        try {
+            & scoop install {{ . | quote }}
+            if ($LASTEXITCODE -ne 0) {
+                Write-Warning "scoop install {{ . }} failed with exit code $LASTEXITCODE"
+                $failedItems.Add("scoop:{{ . }}")
+            }
+        } finally {
+            $ErrorActionPreference = $prevEap
+        }
+    }
+{{ end -}}
+    Update-SessionPath
+}
+
+if (Ensure-Winget) {
+    if (-not (Test-Command 'pwsh')) {
+        Write-Host "`nInstalling PowerShell 7 (Microsoft.PowerShell)..." -ForegroundColor Cyan
+        Install-WingetPackage -Id 'Microsoft.PowerShell' -Source 'winget'
+        Update-SessionPath
+    } else {
+        Write-Host 'PowerShell 7 (pwsh) is already installed.' -ForegroundColor DarkGray
+    }
+
+    Write-Host "`nInstalling winget packages..." -ForegroundColor Cyan
+{{ range .packages.windows.winget -}}
+    Install-WingetPackage -Id {{ . | quote }} -Source 'winget'
+{{ end -}}
+
+    Write-Host "`nInstalling Microsoft Store packages..." -ForegroundColor Cyan
+{{ range .packages.windows.msstore -}}
+    Install-WingetPackage -Id {{ . | quote }} -Source 'msstore'
+{{ end -}}
+} else {
+    Write-Warning 'winget is not available; skipping winget and Microsoft Store packages.'
+    $failedItems.Add('winget:unavailable')
+}
+
+if ($failedItems.Count -gt 0) {
+    Write-Warning ("Package installation finished with warnings/failures for: " + ($failedItems -join ', '))
+} else {
+    Write-Host "`nAll Windows packages processed successfully." -ForegroundColor Green
+}
+
+{{ end -}}

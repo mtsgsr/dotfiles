@@ -1,0 +1,63 @@
+{{ if eq .chezmoi.os "darwin" -}}
+#!/bin/sh
+# packages.darwin hash: {{ .packages.darwin | toJson | sha256sum }}
+set -eu
+
+if [ -d /opt/homebrew/bin ]; then
+    PATH="/opt/homebrew/bin:${PATH}"
+fi
+if [ -d /usr/local/bin ]; then
+    PATH="/usr/local/bin:${PATH}"
+fi
+export PATH
+
+log() {
+    printf '[packages] %s\n' "$*" >&2
+}
+
+ensure_homebrew() {
+    _brew_bin=""
+    if command -v brew >/dev/null 2>&1; then
+        _brew_bin="$(command -v brew)"
+    elif [ -x /opt/homebrew/bin/brew ]; then
+        _brew_bin="/opt/homebrew/bin/brew"
+    elif [ -x /usr/local/bin/brew ]; then
+        _brew_bin="/usr/local/bin/brew"
+    else
+        log "Homebrew not found; installing Homebrew..."
+        NONINTERACTIVE=1 /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
+        if [ -x /opt/homebrew/bin/brew ]; then
+            _brew_bin="/opt/homebrew/bin/brew"
+        elif [ -x /usr/local/bin/brew ]; then
+            _brew_bin="/usr/local/bin/brew"
+        fi
+    fi
+
+    if [ -n "$_brew_bin" ]; then
+        eval "$("$_brew_bin" shellenv)"
+    fi
+}
+
+install_missing_brew() {
+    _count=$#
+    while [ "$_count" -gt 0 ]; do
+        _pkg="$1"
+        shift
+        _count=$((_count - 1))
+        if ! brew list --formula "$_pkg" >/dev/null 2>&1; then
+            set -- "$@" "$_pkg"
+        fi
+    done
+
+    if [ "$#" -gt 0 ]; then
+        log "Installing missing macOS base packages via Homebrew: $*"
+        brew install "$@"
+    else
+        log "All macOS base Homebrew packages are already installed."
+    fi
+}
+
+ensure_homebrew
+install_missing_brew {{ range .packages.darwin.brew }}{{ . | quote }} {{ end }}
+
+{{ end -}}

@@ -1,0 +1,147 @@
+{{ if eq .chezmoi.os "linux" -}}
+#!/bin/sh
+# packages.linux hash: {{ .packages.linux | toJson | sha256sum }}
+set -eu
+
+log() {
+    printf '[packages] %s\n' "$*" >&2
+}
+
+warn() {
+    printf '[packages][warn] %s\n' "$*" >&2
+}
+
+is_wsl() {
+    if [ -n "${WSL_DISTRO_NAME:-}" ]; then
+        return 0
+    fi
+    if [ -r /proc/version ] && grep -qiE 'microsoft|wsl' /proc/version 2>/dev/null; then
+        return 0
+    fi
+    return 1
+}
+
+has_native_cmd() {
+    _hnc_path="$(command -v "$1" 2>/dev/null || true)"
+    if [ -z "$_hnc_path" ]; then
+        return 1
+    fi
+    case "$_hnc_path" in
+        /mnt/[a-zA-Z]/*)
+            if is_wsl; then
+                return 1
+            fi
+            ;;
+    esac
+    return 0
+}
+
+SUDO=""
+if [ "$(id -u)" -ne 0 ]; then
+    if has_native_cmd sudo; then
+        SUDO="sudo"
+    elif has_native_cmd doas; then
+        SUDO="doas"
+    fi
+fi
+
+run_priv() {
+    if [ "$(id -u)" -ne 0 ] && [ -z "$SUDO" ]; then
+        warn "Root privileges (sudo or doas) are required for: $*"
+        return 1
+    fi
+    if [ -n "$SUDO" ]; then
+        "$SUDO" "$@"
+    else
+        "$@"
+    fi
+}
+
+detect_distro() {
+    _d_id=""
+    _d_like=""
+    if [ -r /etc/os-release ]; then
+        while IFS='=' read -r _k _v || [ -n "$_k" ]; do
+            case "$_k" in
+                ID)
+                    _d_id="$(printf '%s' "$_v" | tr -d "\"'" | tr '[:upper:]' '[:lower:]')"
+                    ;;
+                ID_LIKE)
+                    _d_like="$(printf '%s' "$_v" | tr -d "\"'" | tr '[:upper:]' '[:lower:]')"
+                    ;;
+            esac
+        done < /etc/os-release
+    fi
+
+    _combined=" ${_d_id} ${_d_like} "
+    case "$_combined" in
+        *" arch "* | *" manjaro "* | *" endeavouros "* | *" cachyos "* | *" garuda "*)
+            printf 'arch\n'
+            return 0
+            ;;
+        *" debian "* | *" ubuntu "* | *" pop "* | *" linuxmint "* | *" kali "* | *" raspbian "*)
+            printf 'debian\n'
+            return 0
+            ;;
+        *" fedora "* | *" rhel "* | *" centos "* | *" rocky "* | *" almalinux "*)
+            printf 'fedora\n'
+            return 0
+            ;;
+        *" suse "* | *" opensuse "* | *" opensuse-tumbleweed "* | *" opensuse-leap "* | *" sles "*)
+            printf 'suse\n'
+            return 0
+            ;;
+    esac
+
+    if has_native_cmd pacman; then
+        printf 'arch\n'
+    elif has_native_cmd apt-get; then
+        printf 'debian\n'
+    elif has_native_cmd dnf; then
+        printf 'fedora\n'
+    elif has_native_cmd zypper; then
+        printf 'suse\n'
+    else
+        printf 'unknown\n'
+    fi
+}
+
+DISTRO="$(detect_distro)"
+log "Detected Linux distro family: ${DISTRO}"
+
+case "$DISTRO" in
+    arch)
+        set -- {{ range .packages.linux.arch }}{{ . | quote }} {{ end }}
+        if [ "$#" -gt 0 ]; then
+            log "Installing Arch Linux base packages via pacman..."
+            run_priv pacman -Sy --needed --noconfirm "$@"
+        fi
+        ;;
+    debian)
+        set -- {{ range .packages.linux.debian }}{{ . | quote }} {{ end }}
+        if [ "$#" -gt 0 ]; then
+            log "Installing Debian/Ubuntu base packages via apt..."
+            run_priv apt-get update
+            run_priv env DEBIAN_FRONTEND=noninteractive apt-get install -y "$@"
+        fi
+        ;;
+    fedora)
+        set -- {{ range .packages.linux.fedora }}{{ . | quote }} {{ end }}
+        if [ "$#" -gt 0 ]; then
+            log "Installing Fedora base packages via dnf..."
+            run_priv dnf install -y "$@"
+        fi
+        ;;
+    suse)
+        set -- {{ range .packages.linux.opensuse }}{{ . | quote }} {{ end }}
+        if [ "$#" -gt 0 ]; then
+            log "Installing openSUSE base packages via zypper..."
+            run_priv zypper --non-interactive --gpg-auto-import-keys install "$@"
+        fi
+        ;;
+    *)
+        warn "Unsupported Linux distribution; install base tools manually (curl, git, fish, gcc, unzip, tar)."
+        ;;
+esac
+
+{{ end -}}

@@ -1,0 +1,67 @@
+{{ if ne .chezmoi.os "windows" -}}
+#!/bin/sh
+# mise config hash: {{ include "private_dot_config/mise/config.toml.tmpl" | sha256sum }}
+set -eu
+
+case ":${PATH}:" in
+    *":${HOME}/.local/bin:"*) ;;
+    *) PATH="${HOME}/.local/bin:${PATH}" ;;
+esac
+if [ -d /opt/homebrew/bin ]; then
+    PATH="/opt/homebrew/bin:${PATH}"
+fi
+if [ -d /usr/local/bin ]; then
+    PATH="/usr/local/bin:${PATH}"
+fi
+export PATH
+
+log() {
+    printf '[mise] %s\n' "$*" >&2
+}
+
+err() {
+    printf '[mise][error] %s\n' "$*" >&2
+}
+
+is_wsl() {
+    if [ -n "${WSL_DISTRO_NAME:-}" ]; then
+        return 0
+    fi
+    if [ -r /proc/version ] && grep -qiE 'microsoft|wsl' /proc/version 2>/dev/null; then
+        return 0
+    fi
+    return 1
+}
+
+has_native_cmd() {
+    _hnc_path="$(command -v "$1" 2>/dev/null || true)"
+    if [ -z "$_hnc_path" ]; then
+        return 1
+    fi
+    case "$_hnc_path" in
+        /mnt/[a-zA-Z]/*)
+            if is_wsl; then
+                return 1
+            fi
+            ;;
+    esac
+    return 0
+}
+
+if ! has_native_cmd mise; then
+    if ! has_native_cmd curl; then
+        err "curl is required to install mise."
+        exit 1
+    fi
+    log "Installing mise into ${HOME}/.local/bin..."
+    _mise_tmp="$(mktemp "${TMPDIR:-/tmp}/mise-install.XXXXXX.sh")"
+    trap 'rm -f "${_mise_tmp:-}"' EXIT INT TERM
+    curl -fsSL https://mise.run -o "$_mise_tmp"
+    sh "$_mise_tmp"
+    rm -f "$_mise_tmp"
+fi
+
+log "Installing global mise tools..."
+mise install --yes
+
+{{ end -}}

@@ -1,0 +1,25 @@
+README.md
+.gitattributes
+setup.sh
+setup.ps1
+
+{{- if ne .chezmoi.os "windows" }}
+.chezmoiscripts/windows/*
+.wslconfig
+AppData
+Documents
+{{- end }}
+
+{{- if eq .chezmoi.os "windows" }}
+.chezmoiscripts/unix/*
+.config/fish
+.config/nvim
+{{- end }}
+
+{{- if ne .chezmoi.os "linux" }}
+.chezmoiscripts/linux/*
+{{- end }}
+
+{{- if ne .chezmoi.os "darwin" }}
+.chezmoiscripts/darwin/*
+{{- end }}

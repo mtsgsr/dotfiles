@@ -1,0 +1,58 @@
+packages:
+  windows:
+    winget:
+      - abbodi1406.vcredist
+      - Valve.Steam
+      - LifetimeLabs.PrivacyNotes
+      - ZedIndustries.Zed
+    msstore:
+      - XPDC2RH70K22MN # Discord
+      - 9NKSQGP7F2NH # WhatsApp
+      - 9PFXXSHC64H3 # Raycast
+    scoop:
+      buckets:
+        - extras
+        - nerd-fonts
+      packages:
+        - git
+        - gsudo
+        - ddu
+        - bulk-crap-uninstaller
+        - JetBrainsMono-NF
+        - Maple-Mono
+        - Maple-Mono-NF
+        - starship
+  linux:
+    arch:
+      - curl
+      - git
+      - fish
+      - gcc
+      - unzip
+      - tar
+    debian:
+      - curl
+      - git
+      - fish
+      - gcc
+      - build-essential
+      - unzip
+      - tar
+      - ca-certificates
+    fedora:
+      - curl
+      - git
+      - fish
+      - gcc
+      - unzip
+      - tar
+    opensuse:
+      - curl
+      - git
+      - fish
+      - gcc
+      - unzip
+      - tar
+  darwin:
+    brew:
+      - fish

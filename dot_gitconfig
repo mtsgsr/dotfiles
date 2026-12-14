@@ -1,0 +1,13 @@
+[user]
+	name = Matheus Gomes
+	email = dev@mtsgsr.com
+[alias]
+	st = status -sb
+	ll = log --oneline
+	last = log -1 HEAD --stat
+	cm = commit -m
+	rv = remote -v
+	d = diff
+	gl = config --global -l
+[init]
+	defaultBranch = main

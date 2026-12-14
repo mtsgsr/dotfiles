@@ -1,0 +1,11 @@
+[tools]
+eza = "latest"
+fd = "latest"
+fzf = "latest"
+ripgrep = "latest"
+zoxide = "latest"
+{{- if ne .chezmoi.os "windows" }}
+neovim = "latest"
+starship = "latest"
+zellij = "latest"
+{{- end }}
