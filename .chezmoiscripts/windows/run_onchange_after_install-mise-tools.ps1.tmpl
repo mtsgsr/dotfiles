@@ -3,71 +3,7 @@
 
 $ErrorActionPreference = 'Stop'
 
-try {
-    [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
-} catch {}
-
-function Test-Command {
-    param([string]$Name)
-    return $null -ne (Get-Command -Name $Name -ErrorAction SilentlyContinue)
-}
-
-function Update-SessionPath {
-    $candidates = New-Object System.Collections.Generic.List[string]
-    $seen = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::OrdinalIgnoreCase)
-
-    $wellKnown = @(
-        (Join-Path (Join-Path $env:USERPROFILE '.local') 'bin'),
-        (Join-Path (Join-Path $env:LOCALAPPDATA 'mise') 'shims')
-    )
-
-    $rawSegments = @()
-    foreach ($dir in $wellKnown) {
-        if ($dir -and (Test-Path -LiteralPath $dir)) {
-            $rawSegments += $dir
-        }
-    }
-    $userPath = [Environment]::GetEnvironmentVariable('Path', 'User')
-    $machinePath = [Environment]::GetEnvironmentVariable('Path', 'Machine')
-    if ($userPath) { $rawSegments += ($userPath -split ';') }
-    if ($machinePath) { $rawSegments += ($machinePath -split ';') }
-    if ($env:PATH) { $rawSegments += ($env:PATH -split ';') }
-
-    foreach ($segment in $rawSegments) {
-        if (-not [string]::IsNullOrWhiteSpace($segment)) {
-            $trimmed = $segment.Trim()
-            if ($seen.Add($trimmed)) {
-                $candidates.Add($trimmed)
-            }
-        }
-    }
-
-    $env:PATH = ($candidates -join ';')
-}
-
-function Ensure-UserPathEntry {
-    param([string]$Directory)
-    if ([string]::IsNullOrWhiteSpace($Directory)) {
-        return
-    }
-    $userPath = [Environment]::GetEnvironmentVariable('Path', 'User')
-    $parts = @()
-    if ($userPath) {
-        $parts = @($userPath -split ';' | Where-Object { -not [string]::IsNullOrWhiteSpace($_) } | ForEach-Object { $_.Trim() })
-    }
-    $alreadyPresent = $false
-    foreach ($p in $parts) {
-        if ($p.TrimEnd('\').Equals($Directory.TrimEnd('\'), [System.StringComparison]::OrdinalIgnoreCase)) {
-            $alreadyPresent = $true
-            break
-        }
-    }
-    if (-not $alreadyPresent) {
-        $newParts = @($Directory) + $parts
-        [Environment]::SetEnvironmentVariable('Path', ($newParts -join ';'), 'User')
-        Write-Host "Added $Directory to User Path." -ForegroundColor Cyan
-    }
-}
+{{ template "windows-helpers.ps1" . }}
 
 Update-SessionPath
 
@@ -83,6 +19,8 @@ if (-not (Test-Command 'mise')) {
     throw 'mise installation did not succeed; mise was not found on PATH.'
 }
 
+$miseCmd = (Get-NativeCommand 'mise').Source
+
 $shimsDir = Join-Path (Join-Path $env:LOCALAPPDATA 'mise') 'shims'
 Ensure-UserPathEntry -Directory $shimsDir
 Update-SessionPath
@@ -91,11 +29,11 @@ Write-Host 'Installing shared CLI tools via mise...' -ForegroundColor Cyan
 $prevEap = $ErrorActionPreference
 $ErrorActionPreference = 'Continue'
 try {
-    & mise install --yes
+    & $miseCmd install --yes
     if ($LASTEXITCODE -ne 0) {
         throw "mise install --yes failed with exit code $LASTEXITCODE"
     }
-    & mise reshim
+    & $miseCmd reshim
     if ($LASTEXITCODE -ne 0) {
         Write-Warning "mise reshim exited with code $LASTEXITCODE"
     }

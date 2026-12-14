@@ -30,9 +30,14 @@ function Write-Warn {
     Write-Host "[warn] $Message" -ForegroundColor Yellow
 }
 
+function Get-NativeCommand {
+    param([string]$Name)
+    return Get-Command -Name $Name -CommandType Application, ExternalScript -ErrorAction SilentlyContinue | Select-Object -First 1
+}
+
 function Test-Command {
     param([string]$Name)
-    return $null -ne (Get-Command -Name $Name -ErrorAction SilentlyContinue)
+    return $null -ne (Get-NativeCommand -Name $Name)
 }
 
 function Test-IsAdmin {
@@ -55,6 +60,7 @@ function Update-SessionPath {
         (Join-Path (Join-Path $env:LOCALAPPDATA 'Microsoft') 'WindowsApps'),
         (Join-Path $env:ProgramFiles 'Git\cmd'),
         (Join-Path (Join-Path $env:USERPROFILE '.local') 'bin'),
+        (Join-Path (Join-Path $env:LOCALAPPDATA 'mise') 'bin'),
         (Join-Path (Join-Path $env:LOCALAPPDATA 'mise') 'shims')
     )
     if (${env:ProgramFiles(x86)}) {
@@ -226,7 +232,7 @@ function Ensure-Scoop {
 
 function Ensure-Pwsh {
     if (Test-Command 'pwsh') {
-        Write-Ok "PowerShell 7 (pwsh) already installed ($((Get-Command 'pwsh').Source))"
+        Write-Ok "PowerShell 7 (pwsh) already installed ($((Get-NativeCommand 'pwsh').Source))"
         return
     }
     if (-not (Test-Command 'winget')) {
@@ -262,7 +268,7 @@ function Ensure-PrereqTool {
     )
 
     if (Test-Command $CommandName) {
-        Write-Ok "$CommandName already installed ($((Get-Command $CommandName).Source))"
+        Write-Ok "$CommandName already installed ($((Get-NativeCommand $CommandName).Source))"
         return
     }
 
@@ -298,7 +304,7 @@ function Ensure-PrereqTool {
     if (-not (Test-Command $CommandName)) {
         throw "Failed to install prerequisite '$CommandName'."
     }
-    Write-Ok "$CommandName installed ($((Get-Command $CommandName).Source))"
+    Write-Ok "$CommandName installed ($((Get-NativeCommand $CommandName).Source))"
 }
 
 function Ensure-Mise {
@@ -306,7 +312,7 @@ function Ensure-Mise {
     $shimsDir = Join-Path (Join-Path $env:LOCALAPPDATA 'mise') 'shims'
 
     if (Test-Command 'mise') {
-        Write-Ok "mise already installed ($((Get-Command 'mise').Source))"
+        Write-Ok "mise already installed ($((Get-NativeCommand 'mise').Source))"
     } elseif ($isDryRun) {
         Write-Step '[dry-run] Would install mise via https://mise.run/powershell'
     } else {

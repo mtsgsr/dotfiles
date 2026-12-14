@@ -1,93 +1,82 @@
 // Zed keymap
-
 //
-
 // For information on binding keys, see the Zed
-
 // documentation: https://zed.dev/docs/key-bindings
-
 //
-
 // To see the default key bindings run `zed: open default keymap`
-
 // from the command palette.
 
 [
-	{
-		"context": "(Workspace || Editor) && !menu",
-		"bindings": {
-			"ctrl-q": "workspace::CloseWindow",
-			"ctrl-g": "git_panel::ToggleFocus",
-			"ctrl-n": "workspace::NewFile",
-			"shift shift": "file_finder::Toggle",
-			"ctrl-e": "project_panel::ToggleFocus",
-			"alt-q": "workspace::ToggleLeftDock",
-			"alt-e": "workspace::ToggleRightDock",
-			"alt-w": "workspace::ToggleBottomDock"
-		}
-	},
-
-	{
-		"context": "Editor && !menu",
-		"bindings": {
-			"ctrl-c": "editor::Copy", // vim default: return to normal mode
-			"ctrl-x": "editor::Cut", // vim default: decrement
-			"ctrl-v": "editor::Paste", // vim default: visual block mode
-			"ctrl-y": "editor::Undo", // vim default: line up
-			"ctrl-f": "buffer_search::Deploy", // vim default: page down
-			"ctrl-o": "workspace::Open", // vim default: go back
-			"ctrl-s": "workspace::Save", // vim default: show signature
-			"ctrl-a": "editor::SelectAll", // vim default: increment
-			"ctrl-w": "pane::CloseActiveItem",
-			"ctrl-k": "editor::Hover"
-		}
-	},
-
-	{
-		"context": "ProjectPanel && not_editing",
-		"bindings": {
-			"a": "project_panel::NewFile",
-			"d": "project_panel::Delete",
-			"r": "project_panel::Rename",
-			"c": "project_panel::Copy",
-			"p": "project_panel::Paste",
-			"x": "project_panel::Cut",
-			"f": "project_panel::NewSearchInDirectory",
-			"e": "editor::ToggleFocus"
-		}
-	},
-
-	{
-		"context": "GitPanel && !CommitEditor",
-		"bindings": {
-			"i": "git::Init",
-			"s": "git::StageAll",
-			"S": "git::UnstageAll",
-			"c": "git::Commit",
-			"u": "git::Uncommit",
-			"p": "git::Pull",
-			"P": "git::Push",
-			"f": "git::Fetch",
-			"a": "git::Amend",
-			"r": "git::RestoreFile",
-			"R": "git::RestoreTrackedFiles",
-			"b": "git::Branch",
-			"e": "editor::ToggleFocus"
-		}
-	},
-
-	{
-		"context": "vim_mode == normal || vim_mode == visual",
-		"bindings": {
-			"q": "vim::StartOfLineDownward",
-			"e": "vim::EndOfLineDownward",
-			"ctrl-up": ["workspace::SendKeystrokes", "5 k"],
-			"ctrl-down": ["workspace::SendKeystrokes", "5 j"]
-		}
-	},
-
-	{
-		"context": "Workspace",
+  {
+    "context": "(Workspace || Editor) && !menu",
+    "bindings": {
+      "ctrl-q": "workspace::CloseWindow",
+      "ctrl-g": "git_panel::ToggleFocus",
+      "ctrl-n": "workspace::NewFile",
+      "shift shift": "file_finder::Toggle",
+      "ctrl-e": "project_panel::ToggleFocus",
+      "alt-q": "workspace::ToggleLeftDock",
+      "alt-e": "workspace::ToggleRightDock",
+      "alt-w": "workspace::ToggleBottomDock"
+    }
+  },
+  {
+    "context": "Editor && !menu",
+    "bindings": {
+      "ctrl-c": "editor::Copy", // vim default: return to normal mode
+      "ctrl-x": "editor::Cut", // vim default: decrement
+      "ctrl-v": "editor::Paste", // vim default: visual block mode
+      "ctrl-y": "editor::Undo", // vim default: line up
+      "ctrl-f": "buffer_search::Deploy", // vim default: page down
+      "ctrl-o": "workspace::Open", // vim default: go back
+      "ctrl-s": "workspace::Save", // vim default: show signature
+      "ctrl-a": "editor::SelectAll", // vim default: increment
+      "ctrl-w": "pane::CloseActiveItem",
+      "ctrl-k": "editor::Hover"
+    }
+  },
+  {
+    "context": "ProjectPanel && not_editing",
+    "bindings": {
+      "a": "project_panel::NewFile",
+      "d": "project_panel::Delete",
+      "r": "project_panel::Rename",
+      "c": "project_panel::Copy",
+      "p": "project_panel::Paste",
+      "x": "project_panel::Cut",
+      "f": "project_panel::NewSearchInDirectory",
+      "e": "editor::ToggleFocus"
+    }
+  },
+  {
+    "context": "GitPanel && !CommitEditor",
+    "bindings": {
+      "i": "git::Init",
+      "s": "git::StageAll",
+      "S": "git::UnstageAll",
+      "c": "git::Commit",
+      "u": "git::Uncommit",
+      "p": "git::Pull",
+      "P": "git::Push",
+      "f": "git::Fetch",
+      "a": "git::Amend",
+      "r": "git::RestoreFile",
+      "R": "git::RestoreTrackedFiles",
+      "b": "git::Branch",
+      "e": "editor::ToggleFocus"
+    }
+  },
+  {
+    "context": "vim_mode == normal || vim_mode == visual",
+    "bindings": {
+      "q": "vim::StartOfLineDownward",
+      "e": "vim::EndOfLineDownward",
+      "ctrl-up": ["workspace::SendKeystrokes", "5 k"],
+      "ctrl-down": ["workspace::SendKeystrokes", "5 j"]
+    }
+  },
+  {
+    "context": "Workspace",
     "bindings": {
       "alt-g": [
         "task::Spawn",
@@ -97,5 +86,5 @@
         }
       ]
     }
-	}
+  }
 ]
