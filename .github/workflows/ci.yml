@@ -25,7 +25,7 @@ jobs:
       - name: Dry-run setup.sh
         run: DRY_RUN=1 ./setup.sh
 
-      - name: Validate config files (TOML and Zed JSONC)
+      - name: Validate config files (TOML and JSON)
         run: |
           python3 - <<'PY'
           import json, pathlib, re, tomllib
@@ -37,6 +37,8 @@ jobs:
               "AppData/Roaming/Zed/settings.json",
               "AppData/Roaming/Zed/keymap.json",
               "AppData/Roaming/Zed/tasks.json",
+              "private_dot_config/nvim/lazy-lock.json",
+              "private_dot_config/nvim/lazyvim.json",
           ]:
               text = pathlib.Path(path).read_text()
               clean = pattern.sub(lambda m: m.group(0) if m.group(0).startswith('"') else "", text)
@@ -45,29 +47,17 @@ jobs:
           print("Config files OK")
           PY
 
-      - name: Dry-run chezmoi templates
+      - name: Dry-run and check chezmoi templates
         run: |
           sh -c "$(curl -fsLS https://get.chezmoi.io)" -- -b "$HOME/.local/bin"
           "$HOME/.local/bin/chezmoi" --source "$PWD" --no-tty init --dry-run
           "$HOME/.local/bin/chezmoi" --source "$PWD" --no-tty apply --dry-run
-
-  macos:
-    name: macOS
-    runs-on: macos-latest
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Check and dry-run setup.sh
-        run: |
-          sh -n setup.sh
-          DRY_RUN=1 ./setup.sh
-
-      - name: Dry-run chezmoi templates
-        run: |
-          sh -c "$(curl -fsLS https://get.chezmoi.io)" -- -b "$HOME/.local/bin"
-          "$HOME/.local/bin/chezmoi" --source "$PWD" --no-tty init --dry-run
-          "$HOME/.local/bin/chezmoi" --source "$PWD" --no-tty apply --dry-run
+          for tmpl in .chezmoiscripts/linux/*.sh.tmpl; do
+            rendered="$("$HOME/.local/bin/chezmoi" --source "$PWD" execute-template < "$tmpl")"
+            printf '%s\n' "$rendered" | sh -n
+            printf '%s\n' "$rendered" | shellcheck -s sh --severity=warning -
+            echo "Rendered syntax OK: $tmpl"
+          done
 
   windows:
     name: Windows
@@ -102,7 +92,7 @@ jobs:
         shell: pwsh
         run: pwsh -NoProfile -ExecutionPolicy Bypass -File .\setup.ps1 -DryRun
 
-      - name: Dry-run chezmoi templates
+      - name: Dry-run and check chezmoi templates
         shell: pwsh
         run: |
           $chezmoiDir = Join-Path $env:RUNNER_TEMP 'chezmoi'
@@ -110,3 +100,18 @@ jobs:
           $chezmoi = Join-Path $chezmoiDir 'chezmoi.exe'
           & $chezmoi --source "$PWD" --no-tty init --dry-run
           & $chezmoi --source "$PWD" --no-tty apply --dry-run
+          foreach ($tmpl in Get-ChildItem '.chezmoiscripts/windows/*.ps1.tmpl') {
+            $rendered = Get-Content -LiteralPath $tmpl.FullName -Raw | & $chezmoi --source "$PWD" execute-template
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            $errors = $null
+            [System.Management.Automation.Language.Parser]::ParseInput(
+              ($rendered -join "`n"),
+              [ref]$null,
+              [ref]$errors
+            ) | Out-Null
+            if ($errors.Count -gt 0) {
+              $errors | ForEach-Object { Write-Error "$($tmpl.Name): $_" }
+              exit 1
+            }
+            Write-Host "Rendered syntax OK: $($tmpl.Name)"
+          }

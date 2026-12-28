@@ -3,30 +3,18 @@
 # packages.linux hash: {{ .packages.linux | toJson | sha256sum }}
 set -eu
 
-log() {
-    printf '[packages] %s\n' "$*" >&2
-}
-
-warn() {
-    printf '[packages][warn] %s\n' "$*" >&2
-}
+log() { printf '[packages] %s\n' "$*" >&2; }
+warn() { printf '[packages][warn] %s\n' "$*" >&2; }
 
 is_wsl() {
-    if [ -n "${WSL_DISTRO_NAME:-}" ]; then
-        return 0
-    fi
-    if [ -r /proc/version ] && grep -qiE 'microsoft|wsl' /proc/version 2>/dev/null; then
-        return 0
-    fi
-    return 1
+    [ -n "${WSL_DISTRO_NAME:-}" ] ||
+        { [ -r /proc/version ] && grep -qiE 'microsoft|wsl' /proc/version 2>/dev/null; }
 }
 
 has_native_cmd() {
-    _hnc_path="$(command -v "$1" 2>/dev/null || true)"
-    if [ -z "$_hnc_path" ]; then
-        return 1
-    fi
-    case "$_hnc_path" in
+    _path="$(command -v "$1" 2>/dev/null || true)"
+    [ -n "$_path" ] || return 1
+    case "$_path" in
         /mnt/[a-zA-Z]/*)
             if is_wsl; then
                 return 1
@@ -58,90 +46,78 @@ run_priv() {
 }
 
 detect_distro() {
-    _d_id=""
-    _d_like=""
+    _id=""
+    _like=""
     if [ -r /etc/os-release ]; then
         while IFS='=' read -r _k _v || [ -n "$_k" ]; do
             case "$_k" in
-                ID)
-                    _d_id="$(printf '%s' "$_v" | tr -d "\"'" | tr '[:upper:]' '[:lower:]')"
-                    ;;
-                ID_LIKE)
-                    _d_like="$(printf '%s' "$_v" | tr -d "\"'" | tr '[:upper:]' '[:lower:]')"
-                    ;;
+                ID) _id="$(printf '%s' "$_v" | tr -d "\"'" | tr '[:upper:]' '[:lower:]')" ;;
+                ID_LIKE) _like="$(printf '%s' "$_v" | tr -d "\"'" | tr '[:upper:]' '[:lower:]')" ;;
             esac
         done < /etc/os-release
     fi
 
-    _combined=" ${_d_id} ${_d_like} "
-    case "$_combined" in
-        *" arch "* | *" manjaro "* | *" endeavouros "* | *" cachyos "* | *" garuda "*)
-            printf 'arch\n'
-            return 0
-            ;;
-        *" debian "* | *" ubuntu "* | *" pop "* | *" linuxmint "* | *" kali "* | *" raspbian "*)
-            printf 'debian\n'
-            return 0
-            ;;
-        *" fedora "* | *" rhel "* | *" centos "* | *" rocky "* | *" almalinux "*)
-            printf 'fedora\n'
-            return 0
-            ;;
-        *" suse "* | *" opensuse "* | *" opensuse-tumbleweed "* | *" opensuse-leap "* | *" sles "*)
-            printf 'suse\n'
-            return 0
-            ;;
+    case " ${_id} ${_like} " in
+        *" arch "* | *" manjaro "* | *" endeavouros "* | *" cachyos "* | *" garuda "*) printf 'arch\n'; return 0 ;;
+        *" debian "* | *" ubuntu "* | *" pop "* | *" linuxmint "* | *" kali "* | *" raspbian "*) printf 'debian\n'; return 0 ;;
+        *" fedora "* | *" rhel "* | *" centos "* | *" rocky "* | *" almalinux "*) printf 'fedora\n'; return 0 ;;
+        *" suse "* | *" opensuse "* | *" opensuse-tumbleweed "* | *" opensuse-leap "* | *" sles "*) printf 'suse\n'; return 0 ;;
     esac
 
-    if has_native_cmd pacman; then
-        printf 'arch\n'
-    elif has_native_cmd apt-get; then
-        printf 'debian\n'
-    elif has_native_cmd dnf; then
-        printf 'fedora\n'
-    elif has_native_cmd zypper; then
-        printf 'suse\n'
-    else
-        printf 'unknown\n'
+    if has_native_cmd pacman; then printf 'arch\n'
+    elif has_native_cmd apt-get; then printf 'debian\n'
+    elif has_native_cmd dnf; then printf 'fedora\n'
+    elif has_native_cmd zypper; then printf 'suse\n'
+    else printf 'unknown\n'
     fi
+}
+
+is_pkg_installed() {
+    case "$DISTRO" in
+        arch) pacman -Q "$1" >/dev/null 2>&1 ;;
+        debian) dpkg-query -W -f='${Status}\n' "$1" 2>/dev/null | grep -qx 'install ok installed' ;;
+        fedora | suse) rpm -q "$1" >/dev/null 2>&1 ;;
+        *) return 1 ;;
+    esac
+}
+
+install_missing() {
+    _count=$#
+    while [ "$_count" -gt 0 ]; do
+        _pkg="$1"
+        shift
+        _count=$((_count - 1))
+        if ! is_pkg_installed "$_pkg"; then
+            set -- "$@" "$_pkg"
+        fi
+    done
+
+    if [ "$#" -eq 0 ]; then
+        log "All ${DISTRO} base packages are already installed."
+        return 0
+    fi
+
+    log "Installing missing ${DISTRO} packages: $*"
+    case "$DISTRO" in
+        arch) run_priv pacman -Sy --needed --noconfirm "$@" ;;
+        debian)
+            run_priv apt-get update
+            run_priv env DEBIAN_FRONTEND=noninteractive apt-get install -y "$@"
+            ;;
+        fedora) run_priv dnf install -y "$@" ;;
+        suse) run_priv zypper --non-interactive --gpg-auto-import-keys install "$@" ;;
+    esac
 }
 
 DISTRO="$(detect_distro)"
 log "Detected Linux distro family: ${DISTRO}"
 
 case "$DISTRO" in
-    arch)
-        set -- {{ range .packages.linux.arch }}{{ . | quote }} {{ end }}
-        if [ "$#" -gt 0 ]; then
-            log "Installing Arch Linux base packages via pacman..."
-            run_priv pacman -Sy --needed --noconfirm "$@"
-        fi
-        ;;
-    debian)
-        set -- {{ range .packages.linux.debian }}{{ . | quote }} {{ end }}
-        if [ "$#" -gt 0 ]; then
-            log "Installing Debian/Ubuntu base packages via apt..."
-            run_priv apt-get update
-            run_priv env DEBIAN_FRONTEND=noninteractive apt-get install -y "$@"
-        fi
-        ;;
-    fedora)
-        set -- {{ range .packages.linux.fedora }}{{ . | quote }} {{ end }}
-        if [ "$#" -gt 0 ]; then
-            log "Installing Fedora base packages via dnf..."
-            run_priv dnf install -y "$@"
-        fi
-        ;;
-    suse)
-        set -- {{ range .packages.linux.opensuse }}{{ . | quote }} {{ end }}
-        if [ "$#" -gt 0 ]; then
-            log "Installing openSUSE base packages via zypper..."
-            run_priv zypper --non-interactive --gpg-auto-import-keys install "$@"
-        fi
-        ;;
-    *)
-        warn "Unsupported Linux distribution; install base tools manually (curl, git, fish, gcc, unzip, tar)."
-        ;;
+    arch) install_missing {{ range .packages.linux.arch }}{{ . | quote }} {{ end }} ;;
+    debian) install_missing {{ range .packages.linux.debian }}{{ . | quote }} {{ end }} ;;
+    fedora) install_missing {{ range .packages.linux.fedora }}{{ . | quote }} {{ end }} ;;
+    suse) install_missing {{ range .packages.linux.opensuse }}{{ . | quote }} {{ end }} ;;
+    *) warn "Unsupported Linux distribution; install base tools manually (curl, git, fish, gcc, unzip, tar)." ;;
 esac
 
 {{ end -}}

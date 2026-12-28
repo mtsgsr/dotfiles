@@ -1,10 +1,13 @@
 param(
     [string]$DotfilesRepo = $(if ($env:DOTFILES_REPO) { $env:DOTFILES_REPO } else { 'mtsgsr/dotfiles' }),
-    [string]$SetupRef = $(if ($env:SETUP_REF) { $env:SETUP_REF } else { 'main' }),
     [switch]$DryRun
 )
 
 $ErrorActionPreference = 'Stop'
+
+if (-not ($PSVersionTable.PSVersion.Major -lt 6 -or $IsWindows)) {
+    throw 'setup.ps1 is for Windows only. On Linux or WSL, run setup.sh.'
+}
 
 try {
     [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
@@ -12,7 +15,6 @@ try {
 
 $isDryRun = $DryRun.IsPresent -or ($env:DRY_RUN -eq '1')
 $env:DOTFILES_REPO = $DotfilesRepo
-$env:SETUP_REF = $SetupRef
 $env:DRY_RUN = if ($isDryRun) { '1' } else { '0' }
 
 function Write-Step {
@@ -89,30 +91,6 @@ function Update-SessionPath {
     }
 
     $env:PATH = ($candidates -join ';')
-}
-
-function Ensure-UserPathEntry {
-    param([string]$Directory)
-    if ([string]::IsNullOrWhiteSpace($Directory)) {
-        return
-    }
-    $userPath = [Environment]::GetEnvironmentVariable('Path', 'User')
-    $parts = @()
-    if ($userPath) {
-        $parts = @($userPath -split ';' | Where-Object { -not [string]::IsNullOrWhiteSpace($_) } | ForEach-Object { $_.Trim() })
-    }
-    $alreadyPresent = $false
-    foreach ($p in $parts) {
-        if ($p.TrimEnd('\').Equals($Directory.TrimEnd('\'), [System.StringComparison]::OrdinalIgnoreCase)) {
-            $alreadyPresent = $true
-            break
-        }
-    }
-    if (-not $alreadyPresent) {
-        $newParts = @($Directory) + $parts
-        [Environment]::SetEnvironmentVariable('Path', ($newParts -join ';'), 'User')
-        Write-Step "Added $Directory to User Path."
-    }
 }
 
 function Ensure-ExecutionPolicy {
@@ -307,34 +285,6 @@ function Ensure-PrereqTool {
     Write-Ok "$CommandName installed ($((Get-NativeCommand $CommandName).Source))"
 }
 
-function Ensure-Mise {
-    Update-SessionPath
-    $shimsDir = Join-Path (Join-Path $env:LOCALAPPDATA 'mise') 'shims'
-
-    if (Test-Command 'mise') {
-        Write-Ok "mise already installed ($((Get-NativeCommand 'mise').Source))"
-    } elseif ($isDryRun) {
-        Write-Step '[dry-run] Would install mise via https://mise.run/powershell'
-    } else {
-        Write-Step 'Installing mise via https://mise.run/powershell...'
-        $env:MISE_INSTALL_ADD_SHIMS = '1'
-        $miseInstaller = Invoke-RestMethod -Uri 'https://mise.run/powershell' -UseBasicParsing
-        Invoke-Expression $miseInstaller
-        Update-SessionPath
-        if (-not (Test-Command 'mise')) {
-            throw 'mise installation finished, but mise was not found on PATH.'
-        }
-        Write-Ok 'mise installed'
-    }
-
-    if ($isDryRun) {
-        Write-Step "[dry-run] Would ensure $shimsDir is in User Path"
-        return
-    }
-    Ensure-UserPathEntry -Directory $shimsDir
-    Update-SessionPath
-}
-
 function Invoke-ChezmoiApply {
     $cmSource = Join-Path (Join-Path (Join-Path $env:USERPROFILE '.local') 'share') 'chezmoi'
     $cmGit = Join-Path $cmSource '.git'
@@ -362,50 +312,12 @@ function Invoke-ChezmoiApply {
     }
 }
 
-if ($PSVersionTable.PSVersion.Major -lt 6 -or $IsWindows) {
-    Write-Step 'Detected OS: Windows'
-    Ensure-ExecutionPolicy
-    Ensure-Winget | Out-Null
-    Ensure-Scoop
-    Ensure-Pwsh
-    Ensure-PrereqTool -CommandName 'git' -ScoopPackage 'git' -WingetId 'Git.Git'
-    Ensure-PrereqTool -CommandName 'chezmoi' -ScoopPackage 'chezmoi' -WingetId 'twpayne.chezmoi'
-    Ensure-Mise
-    Invoke-ChezmoiApply
-    Write-Ok 'Setup complete! Please open a new terminal session so PATH and environment changes take effect.'
-} elseif ($IsLinux -or $IsMacOS) {
-    $osLabel = if ($IsMacOS) { 'macOS' } else { 'Linux' }
-    Write-Step "Detected OS: $osLabel (delegating to setup.sh)"
-
-    $localUnix = $null
-    if (-not [string]::IsNullOrWhiteSpace($PSScriptRoot)) {
-        $candidate = Join-Path $PSScriptRoot 'setup.sh'
-        if (Test-Path -LiteralPath $candidate) {
-            $localUnix = $candidate
-        }
-    }
-
-    if ($localUnix) {
-        & sh $localUnix
-        if ($LASTEXITCODE -ne 0) {
-            throw "setup.sh failed with exit code $LASTEXITCODE"
-        }
-        return
-    }
-
-    $shUrl = "https://raw.githubusercontent.com/$DotfilesRepo/$SetupRef/setup.sh"
-    $tmpUnix = Join-Path ([IO.Path]::GetTempPath()) ("setup-unix-" + [Guid]::NewGuid().ToString('N') + '.sh')
-    Write-Step "Fetching $shUrl"
-    try {
-        $unixContent = Invoke-RestMethod -Uri $shUrl -UseBasicParsing
-        Set-Content -LiteralPath $tmpUnix -Value $unixContent -Encoding UTF8
-        & sh $tmpUnix
-        if ($LASTEXITCODE -ne 0) {
-            throw "setup.sh failed with exit code $LASTEXITCODE"
-        }
-    } finally {
-        Remove-Item -LiteralPath $tmpUnix -Force -ErrorAction SilentlyContinue
-    }
-} else {
-    throw 'Unsupported operating system.'
-}
+Write-Step 'Detected OS: Windows'
+Ensure-ExecutionPolicy
+Ensure-Winget | Out-Null
+Ensure-Scoop
+Ensure-Pwsh
+Ensure-PrereqTool -CommandName 'git' -ScoopPackage 'git' -WingetId 'Git.Git'
+Ensure-PrereqTool -CommandName 'chezmoi' -ScoopPackage 'chezmoi' -WingetId 'twpayne.chezmoi'
+Invoke-ChezmoiApply
+Write-Ok 'Setup complete! Please open a new terminal session so PATH and environment changes take effect.'

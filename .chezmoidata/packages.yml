@@ -14,7 +14,6 @@ packages:
         - extras
         - nerd-fonts
       packages:
-        - git
         - gsudo
         - ddu
         - bulk-crap-uninstaller
@@ -34,7 +33,6 @@ packages:
       - curl
       - git
       - fish
-      - gcc
       - build-essential
       - unzip
       - tar
@@ -53,6 +51,3 @@ packages:
       - gcc
       - unzip
       - tar
-  darwin:
-    brew:
-      - fish
