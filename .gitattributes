@@ -1,1 +1,4 @@
 * text=auto eol=lf
+*.sh.tmpl linguist-language=Shell
+*.ps1.tmpl linguist-language=PowerShell
+*.toml.tmpl linguist-language=TOML

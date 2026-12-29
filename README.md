@@ -6,6 +6,8 @@ This repository stores personal configuration files managed by [chezmoi](https:/
 
 Run one of the commands below to install missing prerequisites and apply the repository. You do not need a GitHub token or the GitHub CLI.
 
+The short links `mtsgsr.com/win`, `mtsgsr.com/setup`, and `mtsgsr.com/sh` redirect to `win.ps1`, `setup.ps1`, and `setup.sh` under `https://raw.githubusercontent.com/mtsgsr/dotfiles/main/`. You can call those raw URLs directly if the custom domain is unavailable.
+
 ### Windows
 
 #### Fresh Windows install
@@ -13,7 +15,7 @@ Run one of the commands below to install missing prerequisites and apply the rep
 Run this command in an **Administrator** PowerShell terminal to debloat Windows, apply tweaks, reboot, and install your dotfiles:
 
 ```powershell
-irm https://raw.githubusercontent.com/mtsgsr/dotfiles/main/win.ps1 | iex
+irm mtsgsr.com/win | iex
 ```
 
 `win.ps1` downloads WinUtil `26.12.13` and runs it headlessly with [the WinUtil config](windows/winutil.json). If WinUtil exits with code `0`, the script writes a resume helper to `%LOCALAPPDATA%\dotfiles-resume.ps1`, registers it under `HKCU\Software\Microsoft\Windows\CurrentVersion\RunOnce`, and reboots after 10 seconds. Press `Ctrl+C` during the countdown to cancel the reboot. After you sign back in, a standard PowerShell window opens, waits up to 60 seconds for network access, and runs `setup.ps1`.
@@ -22,7 +24,7 @@ To preview the steps without changes, set `DRY_RUN` first:
 
 ```powershell
 $env:DRY_RUN = '1'
-irm https://raw.githubusercontent.com/mtsgsr/dotfiles/main/win.ps1 | iex
+irm mtsgsr.com/win | iex
 Remove-Item Env:\DRY_RUN
 ```
 
@@ -31,14 +33,14 @@ Remove-Item Env:\DRY_RUN
 Run this command in a standard Windows PowerShell 5.1 or PowerShell 7 terminal to skip WinUtil and the reboot:
 
 ```powershell
-irm https://raw.githubusercontent.com/mtsgsr/dotfiles/main/setup.ps1 | iex
+irm mtsgsr.com/setup | iex
 ```
 
 If you want to preview the commands without changes, set `DRY_RUN` first:
 
 ```powershell
 $env:DRY_RUN = '1'
-irm https://raw.githubusercontent.com/mtsgsr/dotfiles/main/setup.ps1 | iex
+irm mtsgsr.com/setup | iex
 Remove-Item Env:\DRY_RUN
 ```
 
@@ -47,13 +49,13 @@ Remove-Item Env:\DRY_RUN
 Run this command in a POSIX shell:
 
 ```sh
-sh -c "$(curl -fsSL https://raw.githubusercontent.com/mtsgsr/dotfiles/main/setup.sh)"
+sh -c "$(curl -fsSL https://mtsgsr.com/sh)"
 ```
 
 If you want to preview the commands without changes, set `DRY_RUN=1` first:
 
 ```sh
-DRY_RUN=1 sh -c "$(curl -fsSL https://raw.githubusercontent.com/mtsgsr/dotfiles/main/setup.sh)"
+DRY_RUN=1 sh -c "$(curl -fsSL https://mtsgsr.com/sh)"
 ```
 
 ## What setup runs
