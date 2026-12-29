@@ -44,6 +44,13 @@ jobs:
               clean = pattern.sub(lambda m: m.group(0) if m.group(0).startswith('"') else "", text)
               json.loads(re.sub(r",(\s*[}\]])", r"\1", clean))
 
+          winutil = json.loads(pathlib.Path("windows/winutil.json").read_text())
+          assert (
+              isinstance(winutil, list)
+              and winutil
+              and all(isinstance(k, str) and k for k in winutil)
+          ), "windows/winutil.json must be a non-empty list of non-empty strings"
+
           print("Config files OK")
           PY
 
@@ -71,6 +78,7 @@ jobs:
         run: |
           $files = @(
             'setup.ps1',
+            'win.ps1',
             'Documents/PowerShell/Microsoft.PowerShell_profile.ps1',
             '.chezmoitemplates/windows-helpers.ps1'
           )
@@ -91,6 +99,10 @@ jobs:
       - name: Dry-run setup.ps1
         shell: pwsh
         run: pwsh -NoProfile -ExecutionPolicy Bypass -File .\setup.ps1 -DryRun
+
+      - name: Dry-run win.ps1
+        shell: pwsh
+        run: pwsh -NoProfile -ExecutionPolicy Bypass -File .\win.ps1 -DryRun
 
       - name: Dry-run and check chezmoi templates
         shell: pwsh

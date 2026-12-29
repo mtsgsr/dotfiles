@@ -8,7 +8,27 @@ Run one of the commands below to install missing prerequisites and apply the rep
 
 ### Windows
 
-Run this command in Windows PowerShell 5.1 or PowerShell 7:
+#### Fresh Windows install
+
+Run this command in an **Administrator** PowerShell terminal to debloat Windows, apply tweaks, reboot, and install your dotfiles:
+
+```powershell
+irm https://raw.githubusercontent.com/mtsgsr/dotfiles/main/win.ps1 | iex
+```
+
+`win.ps1` downloads WinUtil `26.12.13` and runs it headlessly with [the WinUtil config](windows/winutil.json). If WinUtil exits with code `0`, the script writes a resume helper to `%LOCALAPPDATA%\dotfiles-resume.ps1`, registers it under `HKCU\Software\Microsoft\Windows\CurrentVersion\RunOnce`, and reboots after 10 seconds. Press `Ctrl+C` during the countdown to cancel the reboot. After you sign back in, a standard PowerShell window opens, waits up to 60 seconds for network access, and runs `setup.ps1`.
+
+To preview the steps without changes, set `DRY_RUN` first:
+
+```powershell
+$env:DRY_RUN = '1'
+irm https://raw.githubusercontent.com/mtsgsr/dotfiles/main/win.ps1 | iex
+Remove-Item Env:\DRY_RUN
+```
+
+#### Dotfiles and apps only
+
+Run this command in a standard Windows PowerShell 5.1 or PowerShell 7 terminal to skip WinUtil and the reboot:
 
 ```powershell
 irm https://raw.githubusercontent.com/mtsgsr/dotfiles/main/setup.ps1 | iex
