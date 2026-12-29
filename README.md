@@ -63,16 +63,16 @@ DRY_RUN=1 sh -c "$(curl -fsSL https://mtsgsr.com/sh)"
 Each setup script follows three steps in order:
 
 1. Check and install the prerequisites for your operating system. On Windows, `setup.ps1` sets the PowerShell execution policy and installs `winget`, `scoop`, `pwsh`, `git`, and `chezmoi`. On Linux and WSL, `setup.sh` detects `pacman`, `apt-get`, `dnf`, or `zypper` and installs `curl`, `git`, and `chezmoi` (plus `ca-certificates` on Debian and Ubuntu).
-2. `chezmoi` clones or updates this repository, installs missing OS packages from [the package manifest](.chezmoidata/packages.yml), and writes the managed configuration files into your home directory.
-3. The post-apply `mise` script installs `mise` if it is missing and installs global CLI tools from [the mise configuration template](private_dot_config/mise/config.toml.tmpl).
+2. `chezmoi` clones or updates this repository, installs missing OS packages from [the package manifest](home/.chezmoidata/packages.yml), and writes the managed configuration files into your home directory.
+3. The post-apply `mise` script installs `mise` if it is missing and installs global CLI tools from [the mise configuration template](home/private_dot_config/mise/config.toml.tmpl).
 
 ## Package ownership
 
 Packages are split across three layers:
 
-- Windows apps, utilities, and fonts live in [the package manifest](.chezmoidata/packages.yml) under `packages.windows`. Scoop installs `gsudo`, `ddu`, `bulk-crap-uninstaller`, `JetBrainsMono-NF`, `Maple-Mono`, `Maple-Mono-NF`, and `starship`. Winget installs `abbodi1406.vcredist`, `Valve.Steam`, `LifetimeLabs.PrivacyNotes`, `ZedIndustries.Zed`, Discord, WhatsApp, and Raycast. `setup.ps1` installs `git` and `Microsoft.PowerShell` if they are missing.
-- Linux base packages live in [the package manifest](.chezmoidata/packages.yml) under `packages.linux`. Arch, Fedora, and openSUSE install `curl`, `git`, `fish`, `gcc`, `unzip`, and `tar`. Debian and Ubuntu install `curl`, `git`, `fish`, `build-essential`, `unzip`, `tar`, and `ca-certificates`.
-- Cross-platform CLI tools live in [the mise configuration template](private_dot_config/mise/config.toml.tmpl). Every operating system installs `eza`, `fd`, `fzf`, `ripgrep`, and `zoxide`. Linux also installs `neovim` and `zellij`.
+- Windows apps, utilities, and fonts live in [the package manifest](home/.chezmoidata/packages.yml) under `packages.windows`. Scoop installs `gsudo`, `ddu`, `bulk-crap-uninstaller`, `JetBrainsMono-NF`, `Maple-Mono`, `Maple-Mono-NF`, and `starship`. Winget installs `abbodi1406.vcredist`, `Valve.Steam`, `LifetimeLabs.PrivacyNotes`, `ZedIndustries.Zed`, Discord, WhatsApp, and Raycast. `setup.ps1` installs `git` and `Microsoft.PowerShell` if they are missing.
+- Linux base packages live in [the package manifest](home/.chezmoidata/packages.yml) under `packages.linux`. Arch, Fedora, and openSUSE install `curl`, `git`, `fish`, `gcc`, `unzip`, and `tar`. Debian and Ubuntu install `curl`, `git`, `fish`, `build-essential`, `unzip`, `tar`, and `ca-certificates`.
+- Cross-platform CLI tools live in [the mise configuration template](home/private_dot_config/mise/config.toml.tmpl). Every operating system installs `eza`, `fd`, `fzf`, `ripgrep`, and `zoxide`. Linux also installs `neovim` and `zellij`.
 
 ## Daily commands
 

@@ -1,11 +1,3 @@
-.github
-README.md
-.gitattributes
-setup.sh
-setup.ps1
-win.ps1
-windows
-
 {{- if ne .chezmoi.os "windows" }}
 .chezmoiscripts/windows/*
 .config/starship.toml

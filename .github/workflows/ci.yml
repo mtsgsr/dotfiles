@@ -30,15 +30,15 @@ jobs:
           python3 - <<'PY'
           import json, pathlib, re, tomllib
 
-          tomllib.loads(pathlib.Path("private_dot_config/starship.toml").read_text())
+          tomllib.loads(pathlib.Path("home/private_dot_config/starship.toml").read_text())
 
           pattern = re.compile(r'"(?:\\.|[^"\\])*"|//[^\n]*|/\*[\s\S]*?\*/')
           for path in [
-              "AppData/Roaming/Zed/settings.json",
-              "AppData/Roaming/Zed/keymap.json",
-              "AppData/Roaming/Zed/tasks.json",
-              "private_dot_config/nvim/lazy-lock.json",
-              "private_dot_config/nvim/lazyvim.json",
+              "home/AppData/Roaming/Zed/settings.json",
+              "home/AppData/Roaming/Zed/keymap.json",
+              "home/AppData/Roaming/Zed/tasks.json",
+              "home/private_dot_config/nvim/lazy-lock.json",
+              "home/private_dot_config/nvim/lazyvim.json",
           ]:
               text = pathlib.Path(path).read_text()
               clean = pattern.sub(lambda m: m.group(0) if m.group(0).startswith('"') else "", text)
@@ -59,7 +59,7 @@ jobs:
           sh -c "$(curl -fsLS https://get.chezmoi.io)" -- -b "$HOME/.local/bin"
           "$HOME/.local/bin/chezmoi" --source "$PWD" --no-tty init --dry-run
           "$HOME/.local/bin/chezmoi" --source "$PWD" --no-tty apply --dry-run
-          for tmpl in .chezmoiscripts/linux/*.sh.tmpl; do
+          for tmpl in home/.chezmoiscripts/linux/*.sh.tmpl; do
             rendered="$("$HOME/.local/bin/chezmoi" --source "$PWD" execute-template < "$tmpl")"
             printf '%s\n' "$rendered" | sh -n
             printf '%s\n' "$rendered" | shellcheck -s sh --severity=warning -
@@ -79,8 +79,8 @@ jobs:
           $files = @(
             'setup.ps1',
             'win.ps1',
-            'Documents/PowerShell/Microsoft.PowerShell_profile.ps1',
-            '.chezmoitemplates/windows-helpers.ps1'
+            'home/Documents/PowerShell/Microsoft.PowerShell_profile.ps1',
+            'home/.chezmoitemplates/windows-helpers.ps1'
           )
           foreach ($file in $files) {
             $errors = $null
@@ -112,7 +112,7 @@ jobs:
           $chezmoi = Join-Path $chezmoiDir 'chezmoi.exe'
           & $chezmoi --source "$PWD" --no-tty init --dry-run
           & $chezmoi --source "$PWD" --no-tty apply --dry-run
-          foreach ($tmpl in Get-ChildItem '.chezmoiscripts/windows/*.ps1.tmpl') {
+          foreach ($tmpl in Get-ChildItem 'home/.chezmoiscripts/windows/*.ps1.tmpl') {
             $rendered = Get-Content -LiteralPath $tmpl.FullName -Raw | & $chezmoi --source "$PWD" execute-template
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
             $errors = $null
